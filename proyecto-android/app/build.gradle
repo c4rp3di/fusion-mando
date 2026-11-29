@@ -25,8 +25,8 @@ android {
         applicationId "com.mando.app"
         minSdk 24
         targetSdk 34
-        versionCode 9
-        versionName "v9.0"
+        versionCode 10
+        versionName "v10.0"
     }
 
     compileOptions {
