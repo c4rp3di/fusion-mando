@@ -104,7 +104,7 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
   <div id="p_list" class="mlist"></div>
   <label>Nombre</label><input id="p_nm" maxlength="20" autocomplete="off" placeholder="Nombre del mando">
   <div class="row"><button id="p_new" class="main" type="button">Guardar copia del actual</button></div>
-  <div class="row"><button id="p_and" type="button">Nuevo: Android TV (TransSpeed)</button></div>
+  <div class="row"><button id="p_and" type="button">Nuevo: Android TV (Rockchip)</button></div>
   <div class="row"><button id="p_ren" type="button">Renombrar el actual</button><button id="p_x" type="button">Cerrar</button></div>
   <p>Los cambios se guardan en el mando activo. Para probar sin perder el actual, guarda primero una copia y edita esa. Las macros son comunes a todos los mandos.</p>
 </div>
@@ -114,10 +114,10 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
   <p>Apunta el móvil al receptor de la caja y mira la pantalla. Se prueban los comandos 0 a 255 uno tras otro. Cuando la caja reaccione, pulsa <b>⏸ Pausa</b>, usa ◀ −1 / Reenviar hasta ver cuál lo provoca y asígnalo a un botón. Puede encender o apagar la caja, abrir menús, etc.</p>
   <label>Familia / dirección</label>
   <select id="sc_pre">
-    <option value="02FE">02 FE · Transpeed / Allwinner</option>
+    <option value="02FE">02 FE · Allwinner / Transpeed</option>
     <option value="08F7">08 F7 · Android Box genérica</option>
     <option value="0100">01 00 · Mi Box / M8</option>
-    <option value="00FF">00 FF · NEC genérica</option>
+    <option value="00FF">00 FF · Rockchip RK3229 (recomendada)</option>
     <option value="01FE">01 FE · Allwinner (FE01)</option>
     <option value="009F">00 9F · Allwinner (9F00)</option>
     <option value="22DD">22 DD · Allwinner (DD22)</option>
@@ -127,8 +127,9 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
     <option value="10EF">10 EF</option>
     <option value="">Otra (escribirla abajo)</option>
   </select>
-  <input id="sc_ad" maxlength="4" value="02FE" autocomplete="off" autocapitalize="characters" placeholder="4 dígitos hex, p. ej. 02FE">
+  <input id="sc_ad" maxlength="4" value="00FF" autocomplete="off" autocapitalize="characters" placeholder="4 dígitos hex, p. ej. 02FE">
   <label>Pausa entre comandos <span id="sc_v">300 ms</span><input type="range" id="sc_sp" min="120" max="1000" step="10" value="300"></label>
+  <div class="g2"><label>Desde (0-255)<input id="sc_from" type="number" min="0" max="255" value="0"></label><label>Hasta (0-255)<input id="sc_to" type="number" min="0" max="255" value="255"></label></div>
   <div class="row"><button id="sc_go" class="main" type="button">▶ Empezar</button><button id="sc_p" type="button">⏸ Pausa</button></div>
   <p id="sc_info"><b>Parado</b></p>
   <div class="row"><button id="sc_prev" type="button">◀ −1</button><button id="sc_re" type="button">Reenviar</button><button id="sc_next" type="button">+1 ▶</button></div>
@@ -200,10 +201,11 @@ function samCode(hex,proto){
   var b0=rev8((n>>>24)&255),b1=rev8((n>>>16)&255),c=rev8((n>>>8)&255);
   return proto==="nec"?irNec(b0,b1,c):irSamsung(b0,c)}
 function necHex(a0,a1,c){return[a0,a1,c,(~c)&255].map(function(x){var h=rev8(x).toString(16).toUpperCase();return h.length<2?"0"+h:h}).join("")}
-/* Cajas Android (Allwinner/Transpeed...): NEC extendido, dirección 0x02 0xFE */
-var NEC_CMD={pwr:0x40,vup:0x18,vdn:0x10,ret:0x19,up:0x16,lf:0x51,rt:0x50,dn:0x1A,hub:0x11,menu:0x43,ok:0x13,mute:0xF3,
-  n0:0x01,n1:0x4E,n2:0x0D,n3:0x0C,n4:0x4A,n5:0x09,n6:0x08,n7:0x46,n8:0x05,n9:0x04,rew:0x4B,ff:0x4F,guide:0x00};
-var NEC_KEYS={};Object.keys(NEC_CMD).forEach(function(k){NEC_KEYS[k]=necHex(0x02,0xFE,NEC_CMD[k])});
+/* Cajas Android con Rockchip (RK3229...): NEC estándar, dirección 0x00 (0xFF00 en Rockchip).
+   Tabla "ir_key2" del SDK de RK3229; comando enviado = 0xFF - valor de la tabla.
+   Los volúmenes coinciden con los que se encontraron a mano (0x10 y 0x14). */
+var NEC_CMD={pwr:0x18,hub:0x06,menu:0x04,ret:0x40,up:0x46,dn:0x16,lf:0x47,rt:0x15,ok:0x55,vup:0x10,vdn:0x14,mute:0x08,set:0x5B,search:0x41,play:0x57,pause:0x57};
+var NEC_KEYS={};Object.keys(NEC_CMD).forEach(function(k){NEC_KEYS[k]=necHex(0x00,0xFF,NEC_CMD[k])});
 
 var LAB={pwr:"⏻",src:"SOURCE",hdmi:"HDMI",ttx:"TTX/MIX",prech:"PRE-CH",vup:"+",vdn:"−",mute:"MUTE",cup:"⌃",cdn:"⌄",chlist:"CH LIST",menu:"MENU",hub:"",guide:"GUIDE",tools:"TOOLS",info:"INFO",up:"▲",dn:"▼",lf:"◀",rt:"▶",ok:"⏎",ret:"RETURN",exit:"EXIT",a:"A",b:"B",c:"C",d:"D",fam:"Family Story",search:"SEARCH",dual:"DUAL I-II",supp:"SUPPORT",psize:"P.SIZE",subt:"AD/SUBT.",rew:"⏪",pause:"⏸",ff:"⏩",rec:"●",play:"▶",stop:"■",mouse:"Ratón"};
 for(var i2=0;i2<10;i2++)LAB["n"+i2]=String(i2);
@@ -495,26 +497,28 @@ function androidLayout(){
     prof.name=nm;persist();updPf();renderProf();$("p_nm").value="";say("Renombrado","ok")});
 
   /* ---------- buscador de códigos NEC ---------- */
-  var sc={cmd:0,run:false,t:null,sent:false};
+  var sc={cmd:0,from:0,to:255,run:false,t:null,sent:false};
   function scAddr(){var v=($("sc_ad").value||"").trim();if(!/^[0-9A-Fa-f]{4}$/.test(v))return null;return[parseInt(v.slice(0,2),16),parseInt(v.slice(2,4),16)]}
   function scSend(){var a=scAddr();if(!a){$("sc_info").innerHTML="<b>Dirección no válida (4 dígitos hex)</b>";return false}
     if(!NB||noIr){$("sc_info").innerHTML="<b>Sin emisor IR</b>";return false}
     var r=irNec(a[0],a[1],sc.cmd),res=NB.irSend(r.freq,r.pattern.join(","));sc.sent=true;
     var h=sc.cmd.toString(16).toUpperCase();if(h.length<2)h="0"+h;
-    $("sc_info").innerHTML="<b>Comando 0x"+h+"</b> ("+sc.cmd+" de 255) · dirección "+$("sc_ad").value.toUpperCase()+(res!=="ok"?" · <span style='color:#c0392b'>error: "+res+"</span>":"");
+    $("sc_info").innerHTML="<b>Comando 0x"+h+"</b> ("+sc.cmd+", rango "+sc.from+"–"+sc.to+") · dirección "+$("sc_ad").value.toUpperCase()+(res!=="ok"?" · <span style='color:#c0392b'>error: "+res+"</span>":"");
     return res==="ok"}
   function scStop(){sc.run=false;clearTimeout(sc.t);$("sc_p").textContent="⏸ Pausa"}
   function scLoop(){if(!sc.run)return;if(!scSend()){scStop();return}
-    sc.t=setTimeout(function(){if(!sc.run)return;if(sc.cmd>=255){scStop();$("sc_info").innerHTML+=" · <b>Fin del barrido</b>";return}sc.cmd++;scLoop()},+$("sc_sp").value)}
+    sc.t=setTimeout(function(){if(!sc.run)return;if(sc.cmd>=sc.to){scStop();$("sc_info").innerHTML+=" · <b>Fin del barrido</b>";return}sc.cmd++;scLoop()},+$("sc_sp").value)}
   $("s_scan").addEventListener("click",function(){closePanels();
     $("sc_key").innerHTML=kopts();
     $("m_scan").hidden=false});
   $("sc_x").addEventListener("click",function(){scStop();$("m_scan").hidden=true});
   $("sc_pre").addEventListener("change",function(){if(this.value)$("sc_ad").value=this.value;scStop()});
   $("sc_sp").addEventListener("input",function(){$("sc_v").textContent=this.value+" ms"});
-  $("sc_go").addEventListener("click",function(){scStop();sc.cmd=0;sc.run=true;scLoop()});
+  $("sc_go").addEventListener("click",function(){scStop();
+    var f=parseInt($("sc_from").value,10),t=parseInt($("sc_to").value,10);if(isNaN(f))f=0;if(isNaN(t))t=255;
+    f=Math.max(0,Math.min(255,f));t=Math.max(f,Math.min(255,t));sc.from=f;sc.to=t;sc.cmd=f;sc.run=true;scLoop()});
   $("sc_p").addEventListener("click",function(){if(sc.run){scStop();$("sc_p").textContent="⏵ Continuar"}
-    else if(sc.sent&&sc.cmd<255){sc.cmd++;sc.run=true;$("sc_p").textContent="⏸ Pausa";scLoop()}});
+    else if(sc.sent&&sc.cmd<sc.to){sc.cmd++;sc.run=true;$("sc_p").textContent="⏸ Pausa";scLoop()}});
   $("sc_prev").addEventListener("click",function(){scStop();sc.cmd=Math.max(0,sc.cmd-1);scSend();$("sc_p").textContent="⏵ Continuar"});
   $("sc_next").addEventListener("click",function(){scStop();sc.cmd=Math.min(255,sc.cmd+1);scSend();$("sc_p").textContent="⏵ Continuar"});
   $("sc_re").addEventListener("click",function(){scStop();scSend();$("sc_p").textContent="⏵ Continuar"});
