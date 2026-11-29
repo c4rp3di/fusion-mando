@@ -232,6 +232,10 @@ function defLayout(){
   a("rec",1,35,4,2,{fg:"#ff3b3b"});a("play",5,35,4,2);a("stop",9,35,4,2);
   return L}
 
+var ANDROID_LIST=["pwr","hub","menu","ret","up","dn","lf","rt","ok","vup","vdn","mute","mouse","set","apps","search","info","guide","n1","n2","n3","n4","n5","n6","n7","n8","n9","n0","play","pause","stop","rew","ff"];
+var ANAMES={pwr:"Encendido",hub:"Inicio (Home)",menu:"Menú",ret:"Atrás",up:"Arriba",dn:"Abajo",lf:"Izquierda",rt:"Derecha",ok:"OK",vup:"Volumen +",vdn:"Volumen −",mute:"Silenciar",mouse:"Ratón",set:"Ajustes",apps:"Apps",search:"Buscar",info:"Info",guide:"Guía",play:"Play",pause:"Pausa",stop:"Stop",rew:"Rebobinar",ff:"Avance rápido"};
+var ALAB={pwr:"⏻",hub:"⌂",menu:"☰",ret:"↩",up:"▲",dn:"▼",lf:"◀",rt:"▶",ok:"OK",vup:"VOL+",vdn:"VOL−",mute:"MUTE",mouse:"Ratón",set:"⚙",apps:"Apps",search:"Buscar",info:"Info",guide:"Guía",play:"▶",pause:"⏸",stop:"■",rew:"⏪",ff:"⏩"};
+for(var i3=0;i3<10;i3++){ANAMES["n"+i3]=String(i3);ALAB["n"+i3]=String(i3)}
 function androidLayout(){
   var L=[],n=0;
   function a(k,c,y,w,h,o){o=o||{};L.push({i:"a"+(n++),t:"k",r:k,l:o.l||"",c:c,y:y,w:w,h:h,sh:o.sh||"ci",bg:o.bg||"#2a2a2d",fg:o.fg||"#f2f2f2",fs:o.fs||100})}
@@ -267,11 +271,14 @@ function androidLayout(){
   else{try{info=JSON.parse(NB.irInfo())}catch(e){}
     if(!info.has){noIr=true;say("Este móvil no tiene emisor de infrarrojos","err")}}
   function defCode(k){return(cfg.proto==="nec"?NEC_KEYS:SAM_KEYS)[k]}
+  function kname(k){return(cfg.proto==="nec"&&ANAMES[k])||SAM_NAMES[k]||k}
+  function klist(){return cfg.proto==="nec"?ANDROID_LIST:Object.keys(SAM_KEYS)}
+  function kopts(){return klist().map(function(k){return'<option value="'+k+'">'+esc(kname(k))+'</option>'}).join("")}
   function code(k){return custom[k]!=null&&custom[k]!==""?custom[k]:defCode(k)}
   function byId(id){for(var i=0;i<layout.length;i++)if(layout[i].i===id)return layout[i];return null}
   function macroById(id){for(var i=0;i<macros.length;i++)if(String(macros[i].id)===String(id))return macros[i];return null}
   function cur(){return sel?byId(sel):null}
-  function labelOf(it){if(it.l)return it.l;if(it.t==="m"){var m=macroById(it.r);return m?m.name:"?"}return LAB[it.r]||""}
+  function labelOf(it){if(it.l)return it.l;if(it.t==="m"){var m=macroById(it.r);return m?m.name:"?"}return(cfg.proto==="nec"&&ALAB[it.r]!=null?ALAB[it.r]:LAB[it.r])||""}
   function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 
   /* ---------- dibujo ---------- */
@@ -300,12 +307,12 @@ function androidLayout(){
 
   /* ---------- envío ---------- */
   function press(k){var c=code(k);
-    if(!c){say("«"+SAM_NAMES[k]+"» no tiene código (Ajustes › Editar botones)","err");return false}
-    var r=samCode(c,cfg.proto);if(!r){say("Código no válido: "+SAM_NAMES[k],"err");return false}
+    if(!c){say("«"+kname(k)+"» no tiene código (Ajustes › Editar botones)","err");return false}
+    var r=samCode(c,cfg.proto);if(!r){say("Código no válido: "+kname(k),"err");return false}
     if(!NB||noIr)return false;
     var res=NB.irSend(r.freq,r.pattern.join(","));
     if(res!=="ok"){say(res==="no"?"Sin emisor IR":res==="freq"?"Frecuencia fuera de rango":"El emisor rechazó la señal ("+res+")","err");return false}
-    say(SAM_NAMES[k]);if(navigator.vibrate)navigator.vibrate(12);return true}
+    say(kname(k));if(navigator.vibrate)navigator.vibrate(12);return true}
   function stop(){if(hold){clearInterval(hold);hold=null}}
   function act(it,withHold){
     if(!it||running)return;
@@ -394,8 +401,8 @@ function androidLayout(){
   mkSw($("e_bg"),function(c){var it=cur();if(it){it.bg=c;saveL();fillSheet();draw()}});
   mkSw($("e_fg"),function(c){var it=cur();if(it){it.fg=c;saveL();fillSheet();draw()}});
   function fillSheet(){var it=cur();if(!it)return;
-    $("e_t").textContent=it.t==="m"?"Macro: "+labelOf(it):(SAM_NAMES[it.r]||it.r);
-    $("e_l").value=it.l||"";$("e_l").placeholder=it.t==="m"?"(nombre de la macro)":(LAB[it.r]||"(sin texto)");
+    $("e_t").textContent=it.t==="m"?"Macro: "+labelOf(it):kname(it.r);
+    $("e_l").value=it.l||"";$("e_l").placeholder=it.t==="m"?"(nombre de la macro)":(labelOf({t:"k",r:it.r,l:""})||"(sin texto)");
     $("e_cw").hidden=it.t!=="k";if(it.t==="k"){$("e_cd").value=code(it.r)||"";$("e_cd").className=""}
     ["c","y","w","h"].forEach(function(f){$("e_"+f).textContent=it[f]});
     shSel.value=it.sh;$("e_fs").value=it.fs;$("e_fv").textContent=it.fs+" %";
@@ -420,7 +427,7 @@ function androidLayout(){
   $("e_dup").addEventListener("click",function(){var it=cur();if(!it)return;var n=JSON.parse(JSON.stringify(it));n.i=newId();n.y=bottom()+1;layout.push(n);saveL();say("Duplicado al final del mando","ok");select(n.i)});
   $("e_del").addEventListener("click",function(){var it=cur();if(!it)return;layout=layout.filter(function(x){return x.i!==it.i});saveL();select(null)});
   $("m_ad").addEventListener("click",function(){
-    $("a_key").innerHTML=Object.keys(SAM_KEYS).map(function(k){return'<option value="'+k+'">'+esc(SAM_NAMES[k]||k)+'</option>'}).join("");
+    $("a_key").innerHTML=kopts();
     $("a_mac").innerHTML=macros.length?macros.map(function(m){return'<option value="'+m.id+'">'+esc(m.name)+'</option>'}).join(""):'<option value="">(no hay macros)</option>';
     $("a_addm").disabled=!macros.length;$("m_addp").hidden=false});
   $("a_x").addEventListener("click",function(){$("m_addp").hidden=true});
@@ -500,7 +507,7 @@ function androidLayout(){
   function scLoop(){if(!sc.run)return;if(!scSend()){scStop();return}
     sc.t=setTimeout(function(){if(!sc.run)return;if(sc.cmd>=255){scStop();$("sc_info").innerHTML+=" · <b>Fin del barrido</b>";return}sc.cmd++;scLoop()},+$("sc_sp").value)}
   $("s_scan").addEventListener("click",function(){closePanels();
-    $("sc_key").innerHTML=Object.keys(SAM_KEYS).map(function(k){return'<option value="'+k+'">'+esc(SAM_NAMES[k]||k)+'</option>'}).join("");
+    $("sc_key").innerHTML=kopts();
     $("m_scan").hidden=false});
   $("sc_x").addEventListener("click",function(){scStop();$("m_scan").hidden=true});
   $("sc_pre").addEventListener("change",function(){if(this.value)$("sc_ad").value=this.value;scStop()});
@@ -513,8 +520,8 @@ function androidLayout(){
   $("sc_re").addEventListener("click",function(){scStop();scSend();$("sc_p").textContent="⏵ Continuar"});
   $("sc_as").addEventListener("click",function(){var a=scAddr();if(!a||!sc.sent){$("sc_info").innerHTML="<b>Primero prueba un comando</b>";return}
     var k=$("sc_key").value;custom[k]=necHex(a[0],a[1],sc.cmd);if(cfg.proto!=="nec")cfg.proto="nec";persist();draw();
-    $("sc_info").innerHTML="<b>Asignado a «"+esc(SAM_NAMES[k]||k)+"»</b> (0x"+sc.cmd.toString(16).toUpperCase()+"). Elige otro botón para el mismo comando o sigue buscando.";
-    say("Código asignado a "+(SAM_NAMES[k]||k),"ok")});
+    $("sc_info").innerHTML="<b>Asignado a «"+esc(kname(k))+"»</b> (0x"+sc.cmd.toString(16).toUpperCase()+"). Elige otro botón para el mismo comando o sigue buscando.";
+    say("Código asignado a "+kname(k),"ok")});
 
   updPf();ui();draw();
 })();
