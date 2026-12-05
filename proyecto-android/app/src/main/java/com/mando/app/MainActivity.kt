@@ -56,6 +56,12 @@ class MainActivity : AppCompatActivity() {
     private val btSched = Executors.newSingleThreadScheduledExecutor()
     private var btTimer: ScheduledFuture<*>? = null
 
+    // Diagnóstico: cuánto tarda sendReport y qué huecos hay entre informes durante un movimiento continuo
+    @Volatile private var stN = 0
+    @Volatile private var stMaxSend = 0L
+    @Volatile private var stMaxGap = 0L
+    private var stLastMove = 0L
+
     private fun startSender() {
         btTimer?.cancel(false)
         btTimer = btSched.scheduleAtFixedRate({
@@ -74,16 +80,29 @@ class MainActivity : AppCompatActivity() {
         synchronized(btLock) { x = pdx; y = pdy; w = pw; b = pbtn; pdx = 0; pdy = 0; pw = 0 }
         if (h == null || d == null) return
         if (x == 0 && y == 0 && w == 0 && b == sentBtn) return
+        val moving = x != 0 || y != 0 || w != 0
         var n = 0
         do {
             val sx = x.coerceIn(-127, 127)
             val sy = y.coerceIn(-127, 127)
             val sw = w.coerceIn(-127, 127)
+            val t0 = System.nanoTime()
             h.sendReport(d, 0, byteArrayOf(b.toByte(), sx.toByte(), sy.toByte(), sw.toByte()))
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            if (ms > stMaxSend) stMaxSend = ms
+            stN++
             x -= sx; y -= sy; w -= sw
             n++
         } while ((x != 0 || y != 0 || w != 0) && n < 8)
         sentBtn = b
+        if (moving) {
+            val now = System.currentTimeMillis()
+            if (stLastMove != 0L && now - stLastMove < 400) {
+                val gap = now - stLastMove
+                if (gap > stMaxGap) stMaxGap = gap
+            }
+            stLastMove = now
+        }
     }
 
     /** Descriptor de ratón estándar: 3 botones, X, Y, rueda (informe de 4 bytes, sin Report ID). */
@@ -317,6 +336,15 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {}
             }
             return "ok"
+        }
+
+        /** Estadísticas del último periodo (se reinician al leerlas). */
+        @JavascriptInterface
+        fun btStats(): String {
+            val o = JSONObject()
+            o.put("n", stN); o.put("maxSend", stMaxSend); o.put("maxGap", stMaxGap)
+            stN = 0; stMaxSend = 0; stMaxGap = 0
+            return o.toString()
         }
 
         /** Cadencia de envío en ms (4 a 50). */
