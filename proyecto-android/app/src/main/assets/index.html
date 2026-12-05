@@ -70,6 +70,7 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
 .pad .prow{flex:none;display:flex;gap:8px}
 .pad .prow button{flex:1;min-height:52px}
 .pad .psl{flex:none;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;font-size:.8rem;color:#9db0c3}
+.pad .pdiag{flex:none;font:12px/1.4 ui-monospace,Menlo,monospace;color:#cfe3f5;background:#101a26;border:1px solid #2b3d52;border-radius:10px;padding:6px 8px;white-space:pre}
 .pad .psl input{width:100%}
 .pad .psl select{width:100%;min-height:34px;border-radius:10px;border:1px solid #2b3d52;background:#16273b;color:#eee;font:inherit;padding:0 8px}
 [hidden]{display:none!important}
@@ -87,7 +88,8 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
 </main>
 
 <div id="m_pad" class="pad" hidden>
-  <div class="ptop"><div id="pd_st"></div><button id="pd_con" type="button">Conectar</button><button id="pd_x" type="button" aria-label="Cerrar">✕</button></div>
+  <div class="ptop"><div id="pd_st"></div><button id="pd_dg" type="button">Diag</button><button id="pd_con" type="button">Conectar</button><button id="pd_x" type="button" aria-label="Cerrar">✕</button></div>
+  <div id="pd_diag" class="pdiag" hidden></div>
   <div id="pd_dev" class="pdev" hidden></div>
   <div class="pbody">
     <div id="pd_area" class="parea">Desliza para mover el puntero<br>Toca = clic · dos dedos: desliza = scroll, toca = clic derecho</div>
@@ -559,7 +561,7 @@ function androidLayout(){
 
   /* ---------- ratón Bluetooth (panel táctil) ---------- */
   var btc=Store.get("btcfg",{});if(!btc.gain)btc.gain=1.6;if(!btc.scroll)btc.scroll=1;if(btc.acc==null)btc.acc=1;if(!btc.rate)btc.rate=8;
-  var bt={st:{},poll:null,flush:null},acc={x:0,y:0,w:0},pts={},gest={t:0,mv:0,max:1},btn=0,dragOn=false,pressL=false,pressR=false;
+  var dg={on:false,cur:0,peak:0,send:0,gap:0,t:null},bt={st:{},poll:null,flush:null},acc={x:0,y:0,w:0},pts={},gest={t:0,mv:0,max:1},btn=0,dragOn=false,pressL=false,pressR=false;
   function btRefresh(){var el=$("pd_st"),s={};
     if(!NB||!NB.btStatus){el.textContent="Necesita la app nativa actualizada";el.className="";return}
     try{s=JSON.parse(NB.btStatus())}catch(e){}bt.st=s;var t;
@@ -582,9 +584,15 @@ function androidLayout(){
   function btClick(b){if(!NB||!NB.btMove)return;NB.btMove(0,0,0,b);setTimeout(function(){btSend(0,0,0)},35)}
   function padOpen(){closePanels();clearInterval(bt.poll);bt.poll=null;$("m_pad").hidden=false;if(NB&&NB.btStart)NB.btStart();btRefresh();
     $("pd_g").value=btc.gain;$("pd_s").value=btc.scroll;$("pd_a").value=btc.acc;$("pd_rt").value=String(btc.rate);if(NB&&NB.btRate)NB.btRate(btc.rate)}
-  function padClose(){clearInterval(bt.poll);bt.poll=null;pressL=pressR=dragOn=false;$("pd_drag").className="";btSend(0,0,0);$("pd_dev").hidden=true;$("m_pad").hidden=true}
+  function padClose(){clearInterval(bt.poll);bt.poll=null;clearInterval(dg.t);dg.on=false;$("pd_dg").className="";$("pd_diag").hidden=true;pressL=pressR=dragOn=false;$("pd_drag").className="";btSend(0,0,0);$("pd_dev").hidden=true;$("m_pad").hidden=true}
   $("m_ms").addEventListener("click",padOpen);
   $("pd_x").addEventListener("click",padClose);
+  function dgTick(){var s={};try{s=JSON.parse(NB.btStats())}catch(e){}
+    if(s.maxSend>dg.send)dg.send=s.maxSend;if(s.maxGap>dg.gap)dg.gap=s.maxGap;
+    $("pd_diag").textContent="Último segundo   dedo "+dg.cur+" ms · envío "+(s.maxSend||0)+" ms · hueco "+(s.maxGap||0)+" ms · "+(s.n||0)+" inf./s\nPicos             dedo "+dg.peak+" ms · envío "+dg.send+" ms · hueco "+dg.gap+" ms";
+    dg.cur=0}
+  $("pd_dg").addEventListener("click",function(){dg.on=!dg.on;this.className=dg.on?"on":"";$("pd_diag").hidden=!dg.on;clearInterval(dg.t);
+    if(dg.on&&NB&&NB.btStats){dg.cur=dg.peak=dg.send=dg.gap=0;dg.t=setInterval(dgTick,1000)}});
   $("pd_con").addEventListener("click",function(){
     if(bt.st&&bt.st.con){NB.btDisconnect();return}
     if(!NB||!NB.btDevices)return;var box=$("pd_dev"),list=[];try{list=JSON.parse(NB.btDevices())}catch(e){}
@@ -602,7 +610,7 @@ function androidLayout(){
   A.addEventListener("pointermove",function(e){var p=pts[e.pointerId];if(!p)return;
     var dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;gest.mv+=Math.abs(dx)+Math.abs(dy);
     var n=Object.keys(pts).length;
-    var dt=Math.max(1,e.timeStamp-p.t);p.t=e.timeStamp;
+    var dt=Math.max(1,e.timeStamp-p.t);p.t=e.timeStamp;if(n<2&&dt<400){var rd=Math.round(dt);if(rd>dg.cur)dg.cur=rd;if(rd>dg.peak)dg.peak=rd}
     if(n>=2){acc.w+=(dy/n)*btc.scroll/14}
     else{var v=Math.hypot(dx,dy)/dt;p.v=p.v*0.6+v*0.4;               /* px/ms suavizado */
       var m=btc.gain*(1+btc.acc*Math.min(p.v/2,1.2));acc.x+=dx*m;acc.y+=dy*m}
