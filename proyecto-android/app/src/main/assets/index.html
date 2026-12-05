@@ -569,16 +569,20 @@ function androidLayout(){
     else if(!s.reg)t="Iniciando…";
     else if(!s.con)t="Listo · pulsa «Conectar» y elige tu caja";
     else t="Conectado a "+(s.host||"la caja");
-    el.textContent=t;el.className=s.con?"ok":"";$("pd_con").textContent=s.con?"Desconectar":"Conectar"}
+    el.textContent=t;el.className=s.con?"ok":"";$("pd_con").textContent=s.con?"Desconectar":"Conectar";
+    /* si el sistema nos quitó el registro (p. ej. al cambiar de app), se vuelve a pedir */
+    if(s.sup&&s.on&&s.perm&&!s.reg&&NB.btStart)NB.btStart();
+    /* conectado: sin sondeo (evita microparones del panel); los cambios llegan por btEvt */
+    if(s.con){clearInterval(bt.poll);bt.poll=null}
+    else if(!bt.poll&&!$("m_pad").hidden)bt.poll=setInterval(btRefresh,2000)}
   window.btEvt=btRefresh;
   function btSend(dx,dy,w){if(!NB||!NB.btMove)return false;return NB.btMove(dx,dy,w,btn|(dragOn?1:0)|(pressL?1:0)|(pressR?2:0))}
   function btFlush(){var ix=Math.trunc(acc.x),iy=Math.trunc(acc.y),iw=Math.trunc(acc.w);if(!ix&&!iy&&!iw)return;
     acc.x-=ix;acc.y-=iy;acc.w-=iw;btSend(ix,iy,iw)}
   function btClick(b){if(!NB||!NB.btMove)return;NB.btMove(0,0,0,b);setTimeout(function(){btSend(0,0,0)},35)}
-  function padOpen(){closePanels();$("m_pad").hidden=false;if(NB&&NB.btStart)NB.btStart();btRefresh();
-    clearInterval(bt.poll);bt.poll=setInterval(btRefresh,1500);
+  function padOpen(){closePanels();clearInterval(bt.poll);bt.poll=null;$("m_pad").hidden=false;if(NB&&NB.btStart)NB.btStart();btRefresh();
     $("pd_g").value=btc.gain;$("pd_s").value=btc.scroll;$("pd_a").value=btc.acc;$("pd_rt").value=String(btc.rate);if(NB&&NB.btRate)NB.btRate(btc.rate)}
-  function padClose(){clearInterval(bt.poll);pressL=pressR=dragOn=false;$("pd_drag").className="";btSend(0,0,0);$("pd_dev").hidden=true;$("m_pad").hidden=true}
+  function padClose(){clearInterval(bt.poll);bt.poll=null;pressL=pressR=dragOn=false;$("pd_drag").className="";btSend(0,0,0);$("pd_dev").hidden=true;$("m_pad").hidden=true}
   $("m_ms").addEventListener("click",padOpen);
   $("pd_x").addEventListener("click",padClose);
   $("pd_con").addEventListener("click",function(){
