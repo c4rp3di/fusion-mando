@@ -1,21 +1,87 @@
 package com.mando.app
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHidDevice
+import android.bluetooth.BluetoothHidDeviceAppSdpSettings
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.ConsumerIrManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
-/** Mando: interfaz HTML (assets/index.html) + emisor infrarrojo del móvil. Sin red ni más permisos. */
+/**
+ * Mando: interfaz HTML (assets/index.html) + emisor infrarrojo del móvil
+ * + ratón Bluetooth (el móvil se anuncia como ratón HID ante la caja).
+ */
+@SuppressLint("MissingPermission")
 class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
     private val prefs by lazy { getSharedPreferences("mando", Context.MODE_PRIVATE) }
+
+    // ---- Bluetooth HID ----
+    private val btExec = Executors.newSingleThreadExecutor()
+    private var hid: BluetoothHidDevice? = null
+    @Volatile private var hidRegistered = false
+    @Volatile private var host: BluetoothDevice? = null
+
+    /** Descriptor de ratón estándar: 3 botones, X, Y, rueda (informe de 4 bytes, sin Report ID). */
+    private val mouseDescriptor = byteArrayOf(
+        0x05, 0x01, 0x09, 0x02, 0xA1.toByte(), 0x01, 0x09, 0x01, 0xA1.toByte(), 0x00,
+        0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x95.toByte(), 0x03, 0x75, 0x01, 0x81.toByte(), 0x02,
+        0x95.toByte(), 0x01, 0x75, 0x05, 0x81.toByte(), 0x03,
+        0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81.toByte(), 0x25, 0x7F, 0x75, 0x08, 0x95.toByte(), 0x03, 0x81.toByte(), 0x06,
+        0xC0.toByte(), 0xC0.toByte()
+    )
+
+    private val hidCallback by lazy { object : BluetoothHidDevice.Callback() {
+        override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
+            hidRegistered = registered
+            if (registered) autoConnect()
+            pushBt()
+        }
+
+        override fun onConnectionStateChanged(device: BluetoothDevice?, state: Int) {
+            when (state) {
+                BluetoothProfile.STATE_CONNECTED -> {
+                    host = device
+                    device?.address?.let { prefs.edit().putString("lasthost", it).apply() }
+                }
+                BluetoothProfile.STATE_DISCONNECTED -> if (device == host) host = null
+            }
+            pushBt()
+        }
+    } }
+
+    private val proxyListener by lazy { object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            if (profile == BluetoothProfile.HID_DEVICE) {
+                hid = proxy as BluetoothHidDevice
+                registerHid()
+            }
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            if (profile == BluetoothProfile.HID_DEVICE) {
+                hid = null; hidRegistered = false; host = null; pushBt()
+            }
+        }
+    } }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,11 +95,64 @@ class MainActivity : AppCompatActivity() {
         web.loadUrl("file:///android_asset/index.html")
     }
 
+    override fun onDestroy() {
+        try {
+            if (Build.VERSION.SDK_INT >= 28) {
+                hid?.unregisterApp()
+                btAdapter()?.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid)
+            }
+        } catch (_: Exception) {}
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 77) { if (hasBtPerm()) startHid(); pushBt() }
+    }
+
     private fun ir(): ConsumerIrManager? =
         getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
 
+    // ---------- Bluetooth ----------
+    private fun btAdapter(): BluetoothAdapter? =
+        (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    private fun hasBtPerm(): Boolean =
+        Build.VERSION.SDK_INT < 31 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    private fun pushBt() {
+        runOnUiThread { web.evaluateJavascript("window.btEvt&&window.btEvt()", null) }
+    }
+
+    private fun startHid() {
+        if (Build.VERSION.SDK_INT < 28) return
+        val ad = btAdapter() ?: return
+        if (!ad.isEnabled || !hasBtPerm()) return
+        if (hid != null) { if (!hidRegistered) registerHid(); return }
+        ad.getProfileProxy(this, proxyListener, BluetoothProfile.HID_DEVICE)
+    }
+
+    private fun registerHid() {
+        if (Build.VERSION.SDK_INT < 28) return
+        val sdp = BluetoothHidDeviceAppSdpSettings(
+            "Mando", "Ratón virtual", "Mando",
+            BluetoothHidDevice.SUBCLASS1_MOUSE, mouseDescriptor
+        )
+        hid?.registerApp(sdp, null, null, btExec, hidCallback)
+    }
+
+    private fun autoConnect() {
+        try {
+            val last = prefs.getString("lasthost", null) ?: return
+            val d = btAdapter()?.getRemoteDevice(last) ?: return
+            if (host == null) hid?.connect(d)
+        } catch (_: Exception) {}
+    }
+
     inner class Bridge {
 
+        // ---------- infrarrojos ----------
         @JavascriptInterface
         fun irInfo(): String {
             val o = JSONObject()
@@ -66,5 +185,95 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun load(k: String): String = prefs.getString(k, "") ?: ""
+
+        // ---------- ratón Bluetooth ----------
+        @JavascriptInterface
+        fun btStatus(): String {
+            val o = JSONObject()
+            val ad = btAdapter()
+            o.put("sup", Build.VERSION.SDK_INT >= 28 && ad != null)
+            o.put("on", ad?.isEnabled == true)
+            o.put("perm", hasBtPerm())
+            o.put("reg", hidRegistered)
+            val h = host
+            o.put("con", h != null)
+            o.put("host", try { h?.name ?: h?.address ?: "" } catch (e: Exception) { "" })
+            return o.toString()
+        }
+
+        /** Pide permisos si faltan y registra el ratón HID. */
+        @JavascriptInterface
+        fun btStart(): String {
+            runOnUiThread {
+                if (!hasBtPerm()) {
+                    ActivityCompat.requestPermissions(
+                        this@MainActivity,
+                        arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE), 77
+                    )
+                } else startHid()
+            }
+            return "ok"
+        }
+
+        /** Dispositivos ya emparejados con el móvil (la caja debería estar aquí). */
+        @JavascriptInterface
+        fun btDevices(): String {
+            val arr = JSONArray()
+            try {
+                if (hasBtPerm()) btAdapter()?.bondedDevices?.forEach {
+                    arr.put(JSONObject().put("n", it.name ?: it.address).put("a", it.address))
+                }
+            } catch (e: Exception) {}
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun btConnect(addr: String): String {
+            val h = hid ?: return "no"
+            return try {
+                host?.let { h.disconnect(it) }
+                val d = btAdapter()?.getRemoteDevice(addr) ?: return "no"
+                if (h.connect(d)) "ok" else "fail"
+            } catch (e: Exception) { "err" }
+        }
+
+        @JavascriptInterface
+        fun btDisconnect(): String {
+            val h = hid ?: return "no"
+            val d = host ?: return "no"
+            return try { if (h.disconnect(d)) "ok" else "fail" } catch (e: Exception) { "err" }
+        }
+
+        /** Hace visible el móvil durante 2 minutos para emparejarlo desde la caja. */
+        @JavascriptInterface
+        fun btDiscoverable(): String {
+            runOnUiThread {
+                try {
+                    startActivity(
+                        Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                            .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120)
+                    )
+                } catch (e: Exception) {}
+            }
+            return "ok"
+        }
+
+        /** Movimiento relativo, rueda y estado de botones (bit0 izq, bit1 der, bit2 medio). */
+        @JavascriptInterface
+        fun btMove(dx: Int, dy: Int, wheel: Int, buttons: Int): Boolean {
+            val h = hid ?: return false
+            val d = host ?: return false
+            var x = dx; var y = dy; var w = wheel
+            var n = 0
+            do {
+                val sx = x.coerceIn(-127, 127)
+                val sy = y.coerceIn(-127, 127)
+                val sw = w.coerceIn(-127, 127)
+                h.sendReport(d, 0, byteArrayOf(buttons.toByte(), sx.toByte(), sy.toByte(), sw.toByte()))
+                x -= sx; y -= sy; w -= sw
+                n++
+            } while ((x != 0 || y != 0 || w != 0) && n < 8)
+            return true
+        }
     }
 }
