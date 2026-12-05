@@ -55,6 +55,22 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
 .pan.sheet .hd button.fo{flex:none;min-height:36px;width:40px;padding:0;margin-right:6px}
 .top #m_pf{max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pad{position:fixed;inset:0;z-index:9;background:#0b0f14;display:flex;flex-direction:column;gap:8px;padding:max(8px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
+.pad .ptop{flex:none;display:flex;align-items:center;gap:8px;min-height:38px}
+.pad #pd_st{flex:1;min-width:0;font-size:.85rem;color:#ff8a7a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pad #pd_st.ok{color:#6fd49a}
+.pad button{font:inherit;font-weight:700;border-radius:12px;border:1px solid #2b3d52;background:#16273b;color:#eee;min-height:40px;padding:0 12px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.pad button.on{background:#1f8f6a;border-color:#1f8f6a}
+.pad .pdev{flex:none;background:#fff;color:#111;border-radius:14px;padding:10px;max-height:40%;overflow-y:auto}
+.pad .pdev button{display:block;width:100%;margin:4px 0;background:#fff;color:#0b6b8a;border-color:#0b6b8a;text-align:left}
+.pad .pdev p{margin:6px 0;font-size:.82rem;color:#333}
+.pad .pbody{flex:1;min-height:0;display:flex;gap:8px}
+.pad .parea{flex:1;border:2px solid #2b3d52;border-radius:18px;background:#101a26;touch-action:none;display:flex;align-items:center;justify-content:center;text-align:center;color:#5d7690;padding:20px;font-size:.9rem;-webkit-user-select:none;user-select:none}
+.pad .pscr{flex:none;width:58px;border:2px solid #2b3d52;border-radius:18px;background:#101a26;touch-action:none;display:flex;align-items:center;justify-content:center;color:#5d7690;font-size:1.3rem}
+.pad .prow{flex:none;display:flex;gap:8px}
+.pad .prow button{flex:1;min-height:52px}
+.pad .psl{flex:none;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;font-size:.8rem;color:#9db0c3}
+.pad .psl input{width:100%}
 [hidden]{display:none!important}
 </style></head><body><main>
 <div class="top"><div id="m_msg" role="status" aria-live="polite"></div>
@@ -63,10 +79,22 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
 <button id="m_ad" type="button" aria-label="Añadir botón" hidden>＋</button>
 <button id="m_ed" class="ok2" type="button" aria-label="Terminar edición" hidden>Hecho</button>
 <button id="m_pf" type="button" aria-label="Mandos guardados"></button>
+<button id="m_ms" type="button" aria-label="Ratón Bluetooth"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="2" x2="12" y2="10" stroke="currentColor" stroke-width="2"/></svg></button>
 <button id="m_mb" type="button" aria-label="Macros">⚡</button>
 <button id="m_cfg" type="button" aria-label="Ajustes">⚙</button></div>
 <div id="m_wrap"><div id="m_remote"></div></div>
 </main>
+
+<div id="m_pad" class="pad" hidden>
+  <div class="ptop"><div id="pd_st"></div><button id="pd_con" type="button">Conectar</button><button id="pd_x" type="button" aria-label="Cerrar">✕</button></div>
+  <div id="pd_dev" class="pdev" hidden></div>
+  <div class="pbody">
+    <div id="pd_area" class="parea">Desliza para mover el puntero<br>Toca = clic · dos dedos: desliza = scroll, toca = clic derecho</div>
+    <div id="pd_scroll" class="pscr">⇅</div>
+  </div>
+  <div class="prow"><button id="pd_l" type="button">Clic izq.</button><button id="pd_drag" type="button">Arrastrar</button><button id="pd_r" type="button">Clic der.</button></div>
+  <div class="psl"><span>Velocidad</span><input type="range" id="pd_g" min="0.5" max="5" step="0.1"><span>Scroll</span><input type="range" id="pd_s" min="0.3" max="3" step="0.1"></div>
+</div>
 
 <div id="m_set" class="pan top0 scr" hidden>
   <b>Ajustes</b>
@@ -358,7 +386,7 @@ function androidLayout(){
 
   /* ---------- barra superior ---------- */
   function ui(){var busy=rec||running;
-    $("m_mb").hidden=busy||edit;$("m_cfg").hidden=busy||edit;$("m_pf").hidden=busy||edit;
+    $("m_mb").hidden=busy||edit;$("m_ms").hidden=busy||edit;$("m_cfg").hidden=busy||edit;$("m_pf").hidden=busy||edit;
     $("m_rc").hidden=!busy;$("m_rs").hidden=!rec;$("m_ed").hidden=!edit;$("m_ad").hidden=!edit}
   function closePanels(){["m_set","m_mac","m_addp","m_prof","m_scan"].forEach(function(id){$(id).hidden=true})}
 
@@ -526,6 +554,64 @@ function androidLayout(){
     var k=$("sc_key").value;custom[k]=necHex(a[0],a[1],sc.cmd);if(cfg.proto!=="nec")cfg.proto="nec";persist();draw();
     $("sc_info").innerHTML="<b>Asignado a «"+esc(kname(k))+"»</b> (0x"+sc.cmd.toString(16).toUpperCase()+"). Elige otro botón para el mismo comando o sigue buscando.";
     say("Código asignado a "+kname(k),"ok")});
+
+  /* ---------- ratón Bluetooth (panel táctil) ---------- */
+  var btc=Store.get("btcfg",{gain:1.8,scroll:1});if(!btc.gain)btc.gain=1.6;if(!btc.scroll)btc.scroll=1;
+  var bt={st:{},poll:null,flush:null},acc={x:0,y:0,w:0},pts={},gest={t:0,mv:0,max:1},btn=0,dragOn=false,pressL=false,pressR=false;
+  function btRefresh(){var el=$("pd_st"),s={};
+    if(!NB||!NB.btStatus){el.textContent="Necesita la app nativa actualizada";el.className="";return}
+    try{s=JSON.parse(NB.btStatus())}catch(e){}bt.st=s;var t;
+    if(!s.sup)t="Este móvil no admite ratón Bluetooth";
+    else if(!s.on)t="Activa el Bluetooth del móvil";
+    else if(!s.perm)t="Falta el permiso de Bluetooth: acéptalo";
+    else if(!s.reg)t="Iniciando…";
+    else if(!s.con)t="Listo · pulsa «Conectar» y elige tu caja";
+    else t="Conectado a "+(s.host||"la caja");
+    el.textContent=t;el.className=s.con?"ok":"";$("pd_con").textContent=s.con?"Desconectar":"Conectar"}
+  window.btEvt=btRefresh;
+  function btSend(dx,dy,w){if(!NB||!NB.btMove)return false;return NB.btMove(dx,dy,w,btn|(dragOn?1:0)|(pressL?1:0)|(pressR?2:0))}
+  function btFlush(){var ix=Math.trunc(acc.x),iy=Math.trunc(acc.y),iw=Math.trunc(acc.w);if(!ix&&!iy&&!iw)return;
+    acc.x-=ix;acc.y-=iy;acc.w-=iw;btSend(ix,iy,iw)}
+  function btClick(b){if(!NB||!NB.btMove)return;NB.btMove(0,0,0,b);setTimeout(function(){btSend(0,0,0)},35)}
+  function padOpen(){closePanels();$("m_pad").hidden=false;if(NB&&NB.btStart)NB.btStart();btRefresh();
+    clearInterval(bt.poll);bt.poll=setInterval(btRefresh,1500);clearInterval(bt.flush);bt.flush=setInterval(btFlush,8);
+    $("pd_g").value=btc.gain;$("pd_s").value=btc.scroll}
+  function padClose(){clearInterval(bt.poll);clearInterval(bt.flush);pressL=pressR=dragOn=false;$("pd_drag").className="";btSend(0,0,0);$("pd_dev").hidden=true;$("m_pad").hidden=true}
+  $("m_ms").addEventListener("click",padOpen);
+  $("pd_x").addEventListener("click",padClose);
+  $("pd_con").addEventListener("click",function(){
+    if(bt.st&&bt.st.con){NB.btDisconnect();return}
+    if(!NB||!NB.btDevices)return;var box=$("pd_dev"),list=[];try{list=JSON.parse(NB.btDevices())}catch(e){}
+    box.innerHTML='<p><b>Elige tu caja</b> (dispositivos ya emparejados):</p>'+
+      (list.length?list.map(function(d){return'<button type="button" data-a="'+esc(d.a)+'">'+esc(d.n)+'</button>'}).join(""):'<p>No hay dispositivos emparejados.</p>')+
+      '<button type="button" id="pd_vis">Hacerme visible para emparejar (2 min)</button>'+
+      '<p>Si no conecta: en la caja, Ajustes › Bluetooth, olvida este móvil; pulsa «Hacerme visible» y empareja desde la caja. Cierra antes la otra app de ratón.</p>';
+    box.hidden=!box.hidden});
+  $("pd_dev").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
+    if(b.id==="pd_vis"){NB.btDiscoverable();return}
+    var a=b.getAttribute("data-a");if(a){var r=NB.btConnect(a);$("pd_st").textContent=r==="ok"?"Conectando…":"No se pudo iniciar la conexión ("+r+")";$("pd_dev").hidden=true}});
+  var A=$("pd_area");
+  A.addEventListener("pointerdown",function(e){try{A.setPointerCapture(e.pointerId)}catch(x){}pts[e.pointerId]={x:e.clientX,y:e.clientY};
+    var n=Object.keys(pts).length;if(n===1)gest={t:Date.now(),mv:0,max:1};else gest.max=Math.max(gest.max,n)});
+  A.addEventListener("pointermove",function(e){var p=pts[e.pointerId];if(!p)return;
+    var dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;gest.mv+=Math.abs(dx)+Math.abs(dy);
+    var n=Object.keys(pts).length;
+    if(n>=2){acc.w+=(dy/n)*btc.scroll/14}
+    else{var m=btc.gain*(1+Math.min(Math.hypot(dx,dy)/20,1.2));acc.x+=dx*m;acc.y+=dy*m}});
+  function padUp(e){if(!pts[e.pointerId])return;delete pts[e.pointerId];
+    if(Object.keys(pts).length===0&&gest.mv<10&&Date.now()-gest.t<280)btClick(gest.max>=2?2:1)}
+  A.addEventListener("pointerup",padUp);A.addEventListener("pointercancel",padUp);
+  var S=$("pd_scroll"),sy=null;
+  S.addEventListener("pointerdown",function(e){try{S.setPointerCapture(e.pointerId)}catch(x){}sy=e.clientY});
+  S.addEventListener("pointermove",function(e){if(sy===null)return;acc.w+=(e.clientY-sy)*btc.scroll/10;sy=e.clientY});
+  S.addEventListener("pointerup",function(){sy=null});S.addEventListener("pointercancel",function(){sy=null});
+  function holdBtn(id,set){var b=$(id);
+    b.addEventListener("pointerdown",function(e){try{b.setPointerCapture(e.pointerId)}catch(x){}set(true);btSend(0,0,0)});
+    var up=function(){set(false);btSend(0,0,0)};b.addEventListener("pointerup",up);b.addEventListener("pointercancel",up)}
+  holdBtn("pd_l",function(v){pressL=v});holdBtn("pd_r",function(v){pressR=v});
+  $("pd_drag").addEventListener("click",function(){dragOn=!dragOn;this.className=dragOn?"on":"";btSend(0,0,0)});
+  $("pd_g").addEventListener("input",function(){btc.gain=+this.value;Store.set("btcfg",btc)});
+  $("pd_s").addEventListener("input",function(){btc.scroll=+this.value;Store.set("btcfg",btc)});
 
   updPf();ui();draw();
 })();
