@@ -41,6 +41,9 @@ class MainActivity : AppCompatActivity() {
     private var hid: BluetoothHidDevice? = null
     @Volatile private var hidRegistered = false
     @Volatile private var host: BluetoothDevice? = null
+    @Volatile private var hostName = ""
+    @Volatile private var btWanted = false
+    private var lastReg = 0L
 
     // Envío de informes a ritmo fijo desde un hilo propio: el WebView solo encola y no se bloquea.
     private val btLock = Any()
@@ -103,9 +106,10 @@ class MainActivity : AppCompatActivity() {
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     host = device
+                    hostName = try { device?.name ?: device?.address ?: "" } catch (_: Exception) { "" }
                     device?.address?.let { prefs.edit().putString("lasthost", it).apply() }
                 }
-                BluetoothProfile.STATE_DISCONNECTED -> if (device == host) host = null
+                BluetoothProfile.STATE_DISCONNECTED -> if (device == host) { host = null; hostName = "" }
             }
             pushBt()
         }
@@ -136,6 +140,11 @@ class MainActivity : AppCompatActivity() {
         web.settings.domStorageEnabled = true
         web.addJavascriptInterface(Bridge(), "Rumbo")
         web.loadUrl("file:///android_asset/index.html")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (btWanted) { startHid(); pushBt() }
     }
 
     override fun onDestroy() {
@@ -178,11 +187,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun registerHid() {
         if (Build.VERSION.SDK_INT < 28) return
+        val now = System.currentTimeMillis()
+        if (now - lastReg < 1500) return          // evita registros en ráfaga
+        lastReg = now
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "Mando", "Ratón virtual", "Mando",
             BluetoothHidDevice.SUBCLASS1_MOUSE, mouseDescriptor
         )
-        hid?.registerApp(sdp, null, null, btExec, hidCallback)
+        val ok = try { hid?.registerApp(sdp, null, null, btExec, hidCallback) } catch (_: Exception) { false }
+        if (ok == false) {
+            // El proxy puede haber quedado obsoleto: se pide uno nuevo en el siguiente intento
+            hid = null
+            hidRegistered = false
+        }
     }
 
     private fun autoConnect() {
@@ -240,13 +257,14 @@ class MainActivity : AppCompatActivity() {
             o.put("reg", hidRegistered)
             val h = host
             o.put("con", h != null)
-            o.put("host", try { h?.name ?: h?.address ?: "" } catch (e: Exception) { "" })
+            o.put("host", hostName)
             return o.toString()
         }
 
         /** Pide permisos si faltan y registra el ratón HID. */
         @JavascriptInterface
         fun btStart(): String {
+            btWanted = true
             runOnUiThread {
                 if (!hasBtPerm()) {
                     ActivityCompat.requestPermissions(
