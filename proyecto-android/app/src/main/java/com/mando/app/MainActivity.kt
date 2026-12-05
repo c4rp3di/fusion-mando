@@ -23,6 +23,8 @@ import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Mando: interfaz HTML (assets/index.html) + emisor infrarrojo del móvil
@@ -39,6 +41,47 @@ class MainActivity : AppCompatActivity() {
     private var hid: BluetoothHidDevice? = null
     @Volatile private var hidRegistered = false
     @Volatile private var host: BluetoothDevice? = null
+
+    // Envío de informes a ritmo fijo desde un hilo propio: el WebView solo encola y no se bloquea.
+    private val btLock = Any()
+    private var pdx = 0
+    private var pdy = 0
+    private var pw = 0
+    private var pbtn = 0
+    private var sentBtn = 0
+    private var btRateMs = 8L
+    private val btSched = Executors.newSingleThreadScheduledExecutor()
+    private var btTimer: ScheduledFuture<*>? = null
+
+    private fun startSender() {
+        btTimer?.cancel(false)
+        btTimer = btSched.scheduleAtFixedRate({
+            try { pump() } catch (_: Exception) {}
+        }, 0L, btRateMs, TimeUnit.MILLISECONDS)
+    }
+
+    /** Siempre se ejecuta en el hilo de btSched. */
+    private fun pump() {
+        val h = hid
+        val d = host
+        var x = 0
+        var y = 0
+        var w = 0
+        var b = 0
+        synchronized(btLock) { x = pdx; y = pdy; w = pw; b = pbtn; pdx = 0; pdy = 0; pw = 0 }
+        if (h == null || d == null) return
+        if (x == 0 && y == 0 && w == 0 && b == sentBtn) return
+        var n = 0
+        do {
+            val sx = x.coerceIn(-127, 127)
+            val sy = y.coerceIn(-127, 127)
+            val sw = w.coerceIn(-127, 127)
+            h.sendReport(d, 0, byteArrayOf(b.toByte(), sx.toByte(), sy.toByte(), sw.toByte()))
+            x -= sx; y -= sy; w -= sw
+            n++
+        } while ((x != 0 || y != 0 || w != 0) && n < 8)
+        sentBtn = b
+    }
 
     /** Descriptor de ratón estándar: 3 botones, X, Y, rueda (informe de 4 bytes, sin Report ID). */
     private val mouseDescriptor = byteArrayOf(
@@ -258,21 +301,26 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
 
-        /** Movimiento relativo, rueda y estado de botones (bit0 izq, bit1 der, bit2 medio). */
+        /** Cadencia de envío en ms (4 a 50). */
+        @JavascriptInterface
+        fun btRate(ms: Int): String {
+            btRateMs = ms.coerceIn(4, 50).toLong()
+            startSender()
+            return "ok"
+        }
+
+        /** Movimiento relativo, rueda y estado de botones (bit0 izq, bit1 der, bit2 medio). Solo encola. */
         @JavascriptInterface
         fun btMove(dx: Int, dy: Int, wheel: Int, buttons: Int): Boolean {
-            val h = hid ?: return false
-            val d = host ?: return false
-            var x = dx; var y = dy; var w = wheel
-            var n = 0
-            do {
-                val sx = x.coerceIn(-127, 127)
-                val sy = y.coerceIn(-127, 127)
-                val sw = w.coerceIn(-127, 127)
-                h.sendReport(d, 0, byteArrayOf(buttons.toByte(), sx.toByte(), sy.toByte(), sw.toByte()))
-                x -= sx; y -= sy; w -= sw
-                n++
-            } while ((x != 0 || y != 0 || w != 0) && n < 8)
+            if (hid == null || host == null) return false
+            if (btTimer == null) startSender()
+            var changed = false
+            synchronized(btLock) {
+                pdx += dx; pdy += dy; pw += wheel
+                if (buttons != pbtn) { pbtn = buttons; changed = true }
+            }
+            // Un cambio de botón se envía enseguida para no perder pulsaciones cortas
+            if (changed) btSched.execute { try { pump() } catch (_: Exception) {} }
             return true
         }
     }
