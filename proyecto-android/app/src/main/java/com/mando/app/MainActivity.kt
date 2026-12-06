@@ -79,21 +79,43 @@ class MainActivity : AppCompatActivity() {
             val sx = x.coerceIn(-127, 127)
             val sy = y.coerceIn(-127, 127)
             val sw = w.coerceIn(-127, 127)
-            h.sendReport(d, 0, byteArrayOf(b.toByte(), sx.toByte(), sy.toByte(), sw.toByte()))
+            h.sendReport(d, 1, byteArrayOf(b.toByte(), sx.toByte(), sy.toByte(), sw.toByte()))
             x -= sx; y -= sy; w -= sw
             n++
         } while ((x != 0 || y != 0 || w != 0) && n < 8)
         sentBtn = b
     }
 
-    /** Descriptor de ratón estándar: 3 botones, X, Y, rueda (informe de 4 bytes, sin Report ID). */
-    private val mouseDescriptor = byteArrayOf(
-        0x05, 0x01, 0x09, 0x02, 0xA1.toByte(), 0x01, 0x09, 0x01, 0xA1.toByte(), 0x00,
-        0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x95.toByte(), 0x03, 0x75, 0x01, 0x81.toByte(), 0x02,
-        0x95.toByte(), 0x01, 0x75, 0x05, 0x81.toByte(), 0x03,
-        0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81.toByte(), 0x25, 0x7F, 0x75, 0x08, 0x95.toByte(), 0x03, 0x81.toByte(), 0x06,
-        0xC0.toByte(), 0xC0.toByte()
-    )
+    /**
+     * Descriptor combinado: ratón (Report ID 1: 3 botones, X, Y, rueda -> 4 bytes)
+     * y teclado (Report ID 2: modificadores, reservado, 6 teclas -> 8 bytes).
+     */
+    private val hidDescriptor: ByteArray by lazy {
+        intArrayOf(
+            // Ratón
+            0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, 0x01, 0x09, 0x01, 0xA1, 0x00,
+            0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02,
+            0x95, 0x01, 0x75, 0x05, 0x81, 0x03,
+            0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
+            0xC0, 0xC0,
+            // Teclado
+            0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x02, 0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7,
+            0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+            0x95, 0x01, 0x75, 0x08, 0x81, 0x03,
+            0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
+            0xC0
+        ).map { it.toByte() }.toByteArray()
+    }
+
+    // Cola de teclas: se espacian para que la caja no pierda ninguna
+    private val keyLock = Any()
+    private var keyT = 0L
+
+    private fun sendKeyReport(mod: Int, key: Int) {
+        val h = hid ?: return
+        val d = host ?: return
+        h.sendReport(d, 2, byteArrayOf(mod.toByte(), 0, key.toByte(), 0, 0, 0, 0, 0))
+    }
 
     private val hidCallback by lazy { object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
@@ -191,8 +213,8 @@ class MainActivity : AppCompatActivity() {
         if (now - lastReg < 1500) return          // evita registros en ráfaga
         lastReg = now
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            "Mando", "Ratón virtual", "Mando",
-            BluetoothHidDevice.SUBCLASS1_MOUSE, mouseDescriptor
+            "Mando", "Ratón y teclado virtuales", "Mando",
+            BluetoothHidDevice.SUBCLASS1_COMBO, hidDescriptor
         )
         val ok = try { hid?.registerApp(sdp, null, null, btExec, hidCallback) } catch (_: Exception) { false }
         if (ok == false) {
@@ -317,6 +339,25 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {}
             }
             return "ok"
+        }
+
+        /** Teclas: "mod,tecla,mod,tecla,..." (códigos HID de uso). Cada pareja = pulsar y soltar. */
+        @JavascriptInterface
+        fun btKeys(seq: String): Boolean {
+            if (hid == null || host == null) return false
+            val v = seq.split(",").mapNotNull { it.trim().toIntOrNull() }
+            synchronized(keyLock) {
+                var i = 0
+                while (i + 1 < v.size) {
+                    val mod = v[i]; val key = v[i + 1]; i += 2
+                    val now = System.currentTimeMillis()
+                    val start = maxOf(now, keyT)
+                    keyT = start + 26
+                    btSched.schedule(Runnable { try { sendKeyReport(mod, key) } catch (_: Exception) {} }, start - now, TimeUnit.MILLISECONDS)
+                    btSched.schedule(Runnable { try { sendKeyReport(0, 0) } catch (_: Exception) {} }, start - now + 12, TimeUnit.MILLISECONDS)
+                }
+            }
+            return true
         }
 
         /** Cadencia de envío en ms (4 a 50). */
