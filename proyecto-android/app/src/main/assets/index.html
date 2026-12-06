@@ -70,6 +70,14 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
 .pad .prow{flex:none;display:flex;gap:8px}
 .pad .prow button{flex:1;min-height:52px}
 .pad .psl{flex:none;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;font-size:.8rem;color:#9db0c3}
+.pad .pkb{flex:none;display:flex;flex-direction:column;gap:6px}
+.pad .pkeys{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.pad .pkeys button{min-height:40px;padding:0;font-size:.95rem}
+.pad .pkb textarea{width:100%;min-height:54px;max-height:90px;resize:none;font:inherit;font-size:1.05rem;color:#eee;background:#101a26;border:1px solid #2b3d52;border-radius:12px;padding:8px 10px}
+.pad .pkrow{display:flex;align-items:center;gap:8px;font-size:.8rem;color:#9db0c3}
+.pad .pkrow select{flex:1;min-height:34px;border-radius:10px;border:1px solid #2b3d52;background:#16273b;color:#eee;font:inherit;padding:0 8px}
+.pad .pkm{font-size:.78rem;color:#ff8a7a;min-height:1em}
+.pad.kbon .psl{display:none}
 .pad .psl input{width:100%}
 .pad .psl select{width:100%;min-height:34px;border-radius:10px;border:1px solid #2b3d52;background:#16273b;color:#eee;font:inherit;padding:0 8px}
 [hidden]{display:none!important}
@@ -87,11 +95,20 @@ main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;paddi
 </main>
 
 <div id="m_pad" class="pad" hidden>
-  <div class="ptop"><div id="pd_st"></div><button id="pd_con" type="button">Conectar</button><button id="pd_x" type="button" aria-label="Cerrar">✕</button></div>
+  <div class="ptop"><div id="pd_st"></div><button id="pd_kbt" type="button" aria-label="Teclado">⌨</button><button id="pd_con" type="button">Conectar</button><button id="pd_x" type="button" aria-label="Cerrar">✕</button></div>
   <div id="pd_dev" class="pdev" hidden></div>
   <div class="pbody">
     <div id="pd_area" class="parea">Desliza para mover el puntero<br>Toca = clic · dos dedos: desliza = scroll, toca = clic derecho</div>
     <div id="pd_scroll" class="pscr">⇅</div>
+  </div>
+  <div id="pd_kb" class="pkb" hidden>
+    <div class="pkeys">
+      <button type="button" data-k="41">Esc</button><button type="button" data-k="43">Tab</button><button type="button" data-k="42" class="rep">⌫</button><button type="button" data-k="40">⏎</button>
+      <button type="button" data-k="80" class="rep">←</button><button type="button" data-k="82" class="rep">↑</button><button type="button" data-k="81" class="rep">↓</button><button type="button" data-k="79" class="rep">→</button>
+    </div>
+    <textarea id="pd_ta" rows="2" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Escribe aquí para enviar a la caja"></textarea>
+    <div class="pkrow"><span>Distribución del teclado de la caja</span><select id="pd_kl"><option value="us">US (inglés)</option><option value="es">ES (español)</option></select></div>
+    <div id="pd_km" class="pkm"></div>
   </div>
   <div class="prow"><button id="pd_l" type="button">Clic izq.</button><button id="pd_drag" type="button">Arrastrar</button><button id="pd_r" type="button">Clic der.</button></div>
   <div class="psl"><span>Velocidad</span><input type="range" id="pd_g" min="0.5" max="10" step="0.1"><span>Aceleración</span><input type="range" id="pd_a" min="0" max="2" step="0.1"><span>Scroll</span><input type="range" id="pd_s" min="0.3" max="3" step="0.1">
@@ -558,7 +575,7 @@ function androidLayout(){
     say("Código asignado a "+kname(k),"ok")});
 
   /* ---------- ratón Bluetooth (panel táctil) ---------- */
-  var btc=Store.get("btcfg",{});if(!btc.gain)btc.gain=1.6;if(!btc.scroll)btc.scroll=1;if(btc.acc==null)btc.acc=1;if(!btc.rate)btc.rate=8;
+  var btc=Store.get("btcfg",{});if(!btc.gain)btc.gain=1.6;if(!btc.scroll)btc.scroll=1;if(btc.acc==null)btc.acc=1;if(!btc.rate)btc.rate=8;if(!btc.kb)btc.kb="us";
   var bt={st:{},poll:null,flush:null},acc={x:0,y:0,w:0},pts={},gest={t:0,mv:0,max:1},btn=0,dragOn=false,pressL=false,pressR=false;
   function btRefresh(){var el=$("pd_st"),s={};
     if(!NB||!NB.btStatus){el.textContent="Necesita la app nativa actualizada";el.className="";return}
@@ -582,7 +599,7 @@ function androidLayout(){
   function btClick(b){if(!NB||!NB.btMove)return;NB.btMove(0,0,0,b);setTimeout(function(){btSend(0,0,0)},35)}
   function padOpen(){closePanels();clearInterval(bt.poll);bt.poll=null;$("m_pad").hidden=false;if(NB&&NB.btStart)NB.btStart();btRefresh();
     $("pd_g").value=btc.gain;$("pd_s").value=btc.scroll;$("pd_a").value=btc.acc;$("pd_rt").value=String(btc.rate);if(NB&&NB.btRate)NB.btRate(btc.rate)}
-  function padClose(){clearInterval(bt.poll);bt.poll=null;pressL=pressR=dragOn=false;$("pd_drag").className="";btSend(0,0,0);$("pd_dev").hidden=true;$("m_pad").hidden=true}
+  function padClose(){clearInterval(bt.poll);bt.poll=null;kbOpen(false);pressL=pressR=dragOn=false;$("pd_drag").className="";btSend(0,0,0);$("pd_dev").hidden=true;$("m_pad").hidden=true}
   $("m_ms").addEventListener("click",padOpen);
   $("pd_x").addEventListener("click",padClose);
   $("pd_con").addEventListener("click",function(){
@@ -591,7 +608,7 @@ function androidLayout(){
     box.innerHTML='<p><b>Elige tu caja</b> (dispositivos ya emparejados):</p>'+
       (list.length?list.map(function(d){return'<button type="button" data-a="'+esc(d.a)+'">'+esc(d.n)+'</button>'}).join(""):'<p>No hay dispositivos emparejados.</p>')+
       '<button type="button" id="pd_vis">Hacerme visible para emparejar (2 min)</button>'+
-      '<p>Si no conecta: en la caja, Ajustes › Bluetooth, olvida este móvil; pulsa «Hacerme visible» y empareja desde la caja. Cierra antes la otra app de ratón.</p>';
+      '<p>Si no conecta, o tras actualizar Mando: en la caja, Ajustes › Bluetooth, olvida este móvil; pulsa «Hacerme visible» y empareja desde la caja. Cierra antes la otra app de ratón.</p>';
     box.hidden=!box.hidden});
   $("pd_dev").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
     if(b.id==="pd_vis"){NB.btDiscoverable();return}
@@ -623,6 +640,54 @@ function androidLayout(){
   $("pd_s").addEventListener("input",function(){btc.scroll=+this.value;Store.set("btcfg",btc)});
   $("pd_a").addEventListener("input",function(){btc.acc=+this.value;Store.set("btcfg",btc)});
   $("pd_rt").addEventListener("change",function(){btc.rate=+this.value;Store.set("btcfg",btc);if(NB&&NB.btRate)NB.btRate(btc.rate)});
+
+  /* ---------- teclado Bluetooth (usa el teclado del sistema del móvil) ---------- */
+  var KBM={us:{},es:{}};
+  (function(){
+    var us=KBM.us,es=KBM.es,L="abcdefghijklmnopqrstuvwxyz",D="1234567890",i;
+    for(i=0;i<26;i++){us[L[i]]=[0,4+i];us[L[i].toUpperCase()]=[2,4+i];es[L[i]]=[0,4+i];es[L[i].toUpperCase()]=[2,4+i]}
+    for(i=0;i<10;i++){var u=i<9?30+i:39;us[D[i]]=[0,u];es[D[i]]=[0,u]}
+    "!@#$%^&*()".split("").forEach(function(c,j){us[c]=[2,j<9?30+j:39]});
+    [["-","_",45],["=","+",46],["[","{",47],["]","}",48],["\\","|",49],[";",":",51],["'",'"',52],["`","~",53],[",","<",54],[".",">",55],["/","?",56]].forEach(function(a){us[a[0]]=[0,a[2]];us[a[1]]=[2,a[2]]});
+    [us,es].forEach(function(m){m[" "]=[0,44];m["\n"]=[0,40];m["\t"]=[0,43]});
+    /* Español (ES): posiciones de teclas del teclado de PC español; AltGr = 64 */
+    ["!","\"","·","$","%","&","/","(",")","="].forEach(function(c,j){es[c]=[2,j<9?30+j:39]});
+    var alt={"|":30,"@":31,"#":32,"~":33,"€":34,"¬":35,"[":47,"]":48,"{":52,"}":50,"\\":53};
+    Object.keys(alt).forEach(function(c){es[c]=[64,alt[c]]});
+    var pairs=[["'","?",45],["¡","¿",46],["+","*",48],["ñ","Ñ",51],["ç","Ç",50],["º","ª",53],[",",";",54],[".",":",55],["-","_",56],["<",">",100]];
+    pairs.forEach(function(a){es[a[0]]=[0,a[2]];es[a[1]]=[2,a[2]]});
+    var V={a:4,e:8,i:12,o:18,u:24};
+    Object.keys(V).forEach(function(v){
+      es[{a:"á",e:"é",i:"í",o:"ó",u:"ú"}[v]]=[0,52,0,V[v]];es[{a:"Á",e:"É",i:"Í",o:"Ó",u:"Ú"}[v]]=[0,52,2,V[v]];
+      es[{a:"à",e:"è",i:"ì",o:"ò",u:"ù"}[v]]=[0,47,0,V[v]];es[{a:"À",e:"È",i:"Ì",o:"Ò",u:"Ù"}[v]]=[0,47,2,V[v]]});
+    es["ü"]=[2,52,0,24];es["Ü"]=[2,52,2,24];
+    es["´"]=[0,52,0,44];es["¨"]=[2,52,0,44];es["`"]=[0,47,0,44];es["^"]=[2,47,0,44];
+  })();
+  var ZW="\u200b",kb={on:false,prev:ZW,rep:null,t:null};
+  var TA=$("pd_ta");
+  function kbSend(arr){if(arr.length&&NB&&NB.btKeys)NB.btKeys(arr.join(","))}
+  function kbReset(){TA.value=ZW;kb.prev=ZW}
+  function kbMsg(t){$("pd_km").textContent=t||""}
+  TA.addEventListener("input",function(){
+    var cur=TA.value,prev=kb.prev,out=[],bad=[];
+    if(cur===""){kbSend([0,42]);kbReset();return}                 /* se borró el marcador: retroceso */
+    var n=Math.min(prev.length,cur.length),p=0;while(p<n&&prev[p]===cur[p])p++;
+    for(var d=prev.length-p;d>0;d--)out.push(0,42);               /* caracteres borrados */
+    Array.from(cur.slice(p)).forEach(function(ch){
+      if(ch===ZW)return;var k=KBM[btc.kb]&&KBM[btc.kb][ch];
+      if(k)Array.prototype.push.apply(out,k);else bad.push(ch)});
+    kbSend(out);kb.prev=cur;
+    kbMsg(bad.length?"Sin tecla para «"+bad.join("")+"» en esta distribución":"");
+    if(cur.length>60&&/\s$/.test(cur))kbReset()});
+  function kbOpen(on){kb.on=on;$("pd_kb").hidden=!on;$("m_pad").classList.toggle("kbon",on);$("pd_kbt").className=on?"on":"";
+    if(on){$("pd_kl").value=btc.kb;kbReset();setTimeout(function(){TA.focus()},50)}else{TA.blur()}}
+  $("pd_kbt").addEventListener("click",function(){kbOpen(!kb.on)});
+  $("pd_kl").addEventListener("change",function(){btc.kb=this.value;Store.set("btcfg",btc);kbMsg("")});
+  function kbStopRep(){clearTimeout(kb.t);clearInterval(kb.rep);kb.rep=null}
+  $("pd_kb").querySelector(".pkeys").addEventListener("pointerdown",function(e){var b=e.target.closest("button[data-k]");if(!b)return;e.preventDefault();
+    var k=+b.getAttribute("data-k");kbStopRep();kbSend([0,k]);
+    if(b.classList.contains("rep"))kb.t=setTimeout(function(){kb.rep=setInterval(function(){kbSend([0,k])},90)},420)});
+  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){$("pd_kb").querySelector(".pkeys").addEventListener(ev,kbStopRep)});
 
   updPf();ui();draw();
 })();
