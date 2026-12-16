@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Mando</string>
+    <string name="sc_mouse">Ratón</string>
+    <string name="sc_mouse_long">Ratón Bluetooth</string>
+    <string name="sc_keyboard">Teclado</string>
+    <string name="sc_keyboard_long">Teclado Bluetooth</string>
 </resources>
