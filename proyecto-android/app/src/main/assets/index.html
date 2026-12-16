@@ -309,11 +309,15 @@ function androidLayout(){
   profiles.forEach(function(p){if(p.id===pid)prof=p});if(!prof)prof=profiles[0];
   layout=prof.layout;cfg=prof.cfg||{};custom=prof.codes||{};
   for(var k0 in DEFCFG)if(cfg[k0]==null)cfg[k0]=DEFCFG[k0];
-  var folded=false;
+  var folded=false,scSig="";
   var edit=false,sel=null,drag=null,pend=null,hold=null,rec=false,recSteps=[],recName="",lastT=0,running=false,runT=null,geo={cw:20,u:20};
 
   function say(t,c){msg.textContent=t;msg.className=c||""}
-  function persist(){prof.layout=layout;prof.cfg=cfg;prof.codes=custom;Store.set("profiles",profiles);Store.set("pid",prof.id)}
+  function persist(){prof.layout=layout;prof.cfg=cfg;prof.codes=custom;Store.set("profiles",profiles);Store.set("pid",prof.id);syncShortcuts()}
+  /* accesos directos del icono: uno por mando guardado (solo se actualizan si cambia la lista) */
+  function syncShortcuts(){if(!NB||!NB.setShortcuts)return;
+    var sig=JSON.stringify(profiles.map(function(p){return{id:p.id,name:p.name}}));
+    if(sig===scSig)return;scSig=sig;try{NB.setShortcuts(sig)}catch(e){}}
   function saveL(){persist()}
   function saveC(){persist()}
   if(!NB){noIr=true;say("Necesita la app nativa","err")}
@@ -519,7 +523,7 @@ function androidLayout(){
   function updPf(){$("m_pf").textContent="▤ "+prof.name}
   function clone(o){return JSON.parse(JSON.stringify(o))}
   function loadProf(p){prof=p;layout=p.layout;cfg=p.cfg;for(var k in DEFCFG)if(cfg[k]==null)cfg[k]=DEFCFG[k];
-    custom=p.codes||(p.codes={});sel=null;Store.set("pid",p.id);updPf();$("m_em").hidden=true;W.scrollTop=0;draw()}
+    custom=p.codes||(p.codes={});sel=null;Store.set("pid",p.id);updPf();syncShortcuts();$("m_em").hidden=true;W.scrollTop=0;draw()}
   function renderProf(){
     $("p_list").innerHTML=profiles.map(function(p){var act=p.id===prof.id;
       return'<div class="row"><button class="'+(act?"main":"")+'" type="button" data-sel="'+p.id+'">'+(act?"✓ ":"")+esc(p.name)+'</button>'+(profiles.length>1?'<button class="del" type="button" data-pdel="'+p.id+'" aria-label="Borrar">✕</button>':"")+'</div>'}).join("")}
@@ -530,7 +534,7 @@ function androidLayout(){
     if(id){var p=profiles.filter(function(x){return x.id===id})[0];if(p){persist();loadProf(p);$("m_prof").hidden=true;say("Mando: "+p.name,"ok")}}
     if(dl){if(!t.classList.contains("sure")){t.classList.add("sure");t.textContent="¿Borrar?";return}
       var wasAct=dl===prof.id;profiles=profiles.filter(function(x){return x.id!==dl});
-      if(wasAct)loadProf(profiles[0]);Store.set("profiles",profiles);renderProf()}});
+      if(wasAct)loadProf(profiles[0]);Store.set("profiles",profiles);syncShortcuts();renderProf()}});
   $("p_new").addEventListener("click",function(){
     var nm=($("p_nm").value||"").trim()||("Mando "+(profiles.length+1));persist();
     var n={id:"p"+Date.now().toString(36),name:nm,layout:clone(layout),cfg:clone(cfg),codes:clone(custom)};
@@ -689,6 +693,18 @@ function androidLayout(){
     if(b.classList.contains("rep"))kb.t=setTimeout(function(){kb.rep=setInterval(function(){kbSend([0,k])},90)},420)});
   ["pointerup","pointercancel","pointerleave"].forEach(function(ev){$("pd_kb").querySelector(".pkeys").addEventListener(ev,kbStopRep)});
 
-  updPf();ui();draw();
+  /* ---------- accesos directos (pulsación larga en el icono) ---------- */
+  window.mandoShortcut=function(type,pid){
+    if(running||rec)return;
+    closePanels();
+    if(edit){edit=false;select(null);ui()}
+    if(type==="profile"){padClose();
+      var p=profiles.filter(function(x){return x.id===pid})[0];
+      if(p){persist();loadProf(p);say("Mando: "+p.name,"ok")}
+      return}
+    if(type==="mouse"||type==="keyboard"){padOpen();if(type==="keyboard")kbOpen(true)}};
+
+  updPf();ui();draw();syncShortcuts();
+  if(NB&&NB.pending){try{var pj=JSON.parse(NB.pending()||"null");if(pj)window.mandoShortcut(pj.t,pj.p)}catch(e){}}
 })();
 </script></body></html>
