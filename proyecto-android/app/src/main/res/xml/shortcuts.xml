@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="mouse"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_mouse"
+        android:shortcutShortLabel="@string/sc_mouse"
+        android:shortcutLongLabel="@string/sc_mouse_long">
+        <intent
+            android:action="com.mando.app.SHORTCUT"
+            android:targetPackage="com.mando.app"
+            android:targetClass="com.mando.app.MainActivity">
+            <extra android:name="t" android:value="mouse" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="keyboard"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_keyboard"
+        android:shortcutShortLabel="@string/sc_keyboard"
+        android:shortcutLongLabel="@string/sc_keyboard_long">
+        <intent
+            android:action="com.mando.app.SHORTCUT"
+            android:targetPackage="com.mando.app"
+            android:targetClass="com.mando.app.MainActivity">
+            <extra android:name="t" android:value="keyboard" />
+        </intent>
+    </shortcut>
+</shortcuts>
