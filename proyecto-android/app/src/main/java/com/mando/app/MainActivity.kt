@@ -20,6 +20,9 @@ import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -34,6 +37,19 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
+
+    companion object {
+        const val ACTION_SHORTCUT = "com.mando.app.SHORTCUT"
+    }
+
+    /** Acción pedida desde un acceso directo del icono (la lee la página al arrancar). */
+    private var pendingShortcut = ""
+
+    private fun readShortcut(i: Intent?): String {
+        if (i == null || i.action != ACTION_SHORTCUT) return ""
+        val t = i.getStringExtra("t") ?: return ""
+        return JSONObject().put("t", t).put("p", i.getStringExtra("p") ?: "").toString()
+    }
     private val prefs by lazy { getSharedPreferences("mando", Context.MODE_PRIVATE) }
 
     // ---- Bluetooth HID ----
@@ -161,7 +177,19 @@ class MainActivity : AppCompatActivity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.addJavascriptInterface(Bridge(), "Rumbo")
+        pendingShortcut = readShortcut(intent)
         web.loadUrl("file:///android_asset/index.html")
+    }
+
+    /** La app ya estaba abierta y se pulsó un acceso directo. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_SHORTCUT) {
+            val t = JSONObject.quote(intent.getStringExtra("t") ?: "")
+            val p = JSONObject.quote(intent.getStringExtra("p") ?: "")
+            web.evaluateJavascript("window.mandoShortcut&&window.mandoShortcut($t,$p)", null)
+        }
     }
 
     override fun onResume() {
@@ -233,6 +261,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class Bridge {
+
+        // ---------- accesos directos del icono ----------
+        @JavascriptInterface
+        fun pending(): String { val j = pendingShortcut; pendingShortcut = ""; return j }
+
+        /** Lista de mandos guardados: [{"id":"p1","name":"Samsung"},...] -> accesos directos dinámicos. */
+        @JavascriptInterface
+        fun setShortcuts(json: String) {
+            try {
+                val arr = JSONArray(json)
+                val list = ArrayList<ShortcutInfoCompat>()
+                for (i in 0 until minOf(arr.length(), 4)) {
+                    val o = arr.getJSONObject(i)
+                    val id = o.getString("id")
+                    val name = o.optString("name", "Mando").ifBlank { "Mando" }
+                    val sc = Intent(this@MainActivity, MainActivity::class.java)
+                        .setAction(ACTION_SHORTCUT)
+                        .putExtra("t", "profile")
+                        .putExtra("p", id)
+                    list.add(
+                        ShortcutInfoCompat.Builder(this@MainActivity, "prof_$id")
+                            .setShortLabel(name)
+                            .setLongLabel(name)
+                            .setIcon(IconCompat.createWithResource(this@MainActivity, R.drawable.ic_sc_remote))
+                            .setIntent(sc)
+                            .setRank(i)
+                            .build()
+                    )
+                }
+                ShortcutManagerCompat.setDynamicShortcuts(this@MainActivity, list)
+            } catch (_: Exception) {}
+        }
 
         // ---------- infrarrojos ----------
         @JavascriptInterface
